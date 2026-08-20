@@ -1,0 +1,43 @@
+{
+  "manifest_version": 1,
+
+  "id": "my-tool",
+  "display_name": "My Tool",
+  "description": "One-line description shown in the registry.",
+  "version": "1.0.0",
+  "category": "Utilities",
+  "tags": ["tag-one", "tag-two"],
+  "icon": "MT",
+  "pinned": false,
+
+  "entry_file": "index.html",
+  "default_route": "/index.html",
+  "server_type": "static",
+
+  "auto_start_on_access": true,
+  "auto_restart": true,
+
+  "preferred_port": 3001,
+
+  "launch_routes": [
+    { "label": "Main view", "path": "/index.html" },
+    { "label": "Settings",  "path": "/settings.html" }
+  ],
+
+  "_comment_node": "For Node tools, replace the static fields above with:",
+  "_node_example": {
+    "server_type": "node",
+    "command": "node",
+    "args": ["server.js", "--port", "{{PORT}}"],
+    "environment": {
+      "PORT": "{{PORT}}",
+      "PROJECT_PATH": "{{PROJECT_PATH}}"
+    }
+  },
+
+  "_comment_env": "env_prompt causes the launcher UI to collect secrets before first start:",
+  "env_prompt": [
+    { "key": "OPENAI_API_KEY", "label": "OpenAI API Key", "secret": true },
+    { "key": "BASE_URL",       "label": "API base URL",   "secret": false }
+  ]
+}

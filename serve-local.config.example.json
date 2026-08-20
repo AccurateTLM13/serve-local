@@ -1,0 +1,45 @@
+{
+  "roots": [
+    {
+      "label": "My Projects",
+      "path": "~/projects",
+      "max_depth": 2
+    },
+    {
+      "label": "Tools Drive",
+      "path": "E:/tools",
+      "max_depth": 2
+    }
+  ],
+
+  "projects": [
+    {
+      "label": "My Special App",
+      "path": "~/Desktop/my-app"
+    }
+  ],
+
+  "exclude": [
+    ".git",
+    ".hg",
+    ".svn",
+    ".idea",
+    ".vscode",
+    "node_modules",
+    "__pycache__",
+    ".next",
+    ".nuxt",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    "vendor",
+    "coverage"
+  ],
+
+  "_comment_tls": "Set tls to true and install `cryptography` to enable HTTPS on port 9443",
+  "tls": false,
+
+  "_comment_install_dir": "Directory where `serve-local install <url>` extracts tools. Defaults to ~/.serve-local/tools",
+  "install_dir": ""
+}

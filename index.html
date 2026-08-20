@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>serve-local</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@800&family=Space+Grotesk:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --surface-raised: #161616;
+      --border: rgba(255,255,255,0.09);
+      --border-strong: rgba(255,255,255,0.16);
+
+      --text-display: #ffffff;
+      --text-primary: rgba(255,255,255,0.92);
+      --text-secondary: rgba(255,255,255,0.58);
+      --text-disabled: rgba(255,255,255,0.36);
+
+      --lemon: #f5d94e;
+      --lemon-dim: rgba(245,217,78,0.14);
+      --lemon-dim-strong: rgba(245,217,78,0.24);
+      --warn: #d9714f;
+      --warn-dim: rgba(217,113,79,0.14);
+      --green: #4ecc8e;
+      --green-dim: rgba(78,204,142,0.14);
+
+      --container: 1220px;
+      --radius-control: 6px;
+      --radius-pill: 999px;
+
+      --font-display: "Doto", "Space Grotesk", sans-serif;
+      --font-head: "Space Grotesk", Arial, sans-serif;
+      --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--font-head);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+    button, input, a { font: inherit; }
+    button, input { color: var(--text-primary); }
+    button {
+      cursor: pointer;
+      background: none;
+      border: none;
+      -webkit-appearance: none;
+    }
+    button:disabled { cursor: not-allowed; opacity: 0.35; }
+    button:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 2px solid var(--lemon);
+      outline-offset: 2px;
+    }
+
+    a { color: var(--text-primary); text-decoration: none; }
+    a:hover { color: var(--lemon); }
+
+    .shell {
+      max-width: var(--container);
+      margin: 0 auto;
+      padding-inline: 24px;
+    }
+
+    .mono-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    /* ---- dot-matrix mark ---- */
+    .dot-mark {
+      display: inline-grid;
+      grid-template-columns: repeat(3, 3px);
+      grid-template-rows: repeat(3, 3px);
+      gap: 2px;
+      flex: none;
+    }
+    .dot-mark span { width: 3px; height: 3px; border-radius: 50%; background: var(--lemon); }
+    .dot-mark span:nth-child(2), .dot-mark span:nth-child(4),
+    .dot-mark span:nth-child(6), .dot-mark span:nth-child(8) { background: var(--text-disabled); }
+    .dot-mark span:nth-child(5) { background: var(--text-primary); }
+
+    /* ---- topnav ---- */
+    .topnav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,10,10,0.92);
+      backdrop-filter: blur(6px);
+    }
+    .topnav-inner {
+      min-height: 46px;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-height: 44px;
+      border-top: 1px solid var(--border);
+    }
+    .toolbar-row .field-group { flex: 0 0 310px; min-width: 0; }
+    .toolbar-row .search-input { max-width: none; }
+    .toolbar-row .categories { margin-left: auto; justify-content: flex-end; }
+
+    /* ---- signal ---- */
+    .signal { display: block; image-rendering: pixelated; flex: none; }
+    .signal-nav { width: 54px; height: 14px; opacity: 0.9; }
+    .hero-dither-wrap {
+      position: relative;
+      width: 220px;
+      height: 140px;
+      display: grid;
+      place-items: center;
+      justify-self: end;
+      overflow: hidden;
+    }
+    .signal-hero {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.48;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-display);
+    }
+    .nav-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .status-pill, .port-pill {
+      min-height: 26px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .status-pill { color: var(--lemon); border-color: rgba(245,217,78,0.35); }
+    .status-pill::before {
+      content: "";
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--lemon);
+      box-shadow: 0 0 6px rgba(245,217,78,0.7);
+    }
+    .port-pill { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+    /* SSE connection indicator */
+    .sse-pill {
+      min-height: 26px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-disabled);
+      transition: color 0.3s, border-color 0.3s;
+    }
+    .sse-pill::before {
+      content: "";
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--text-disabled);
+      transition: background 0.3s;
+    }
+    .sse-pill.live { color: var(--green); border-color: rgba(78,204,142,0.35); }
+    .sse-pill.live::before { background: var(--green); box-shadow: 0 0 5px rgba(78,204,142,0.6); }
+
+    /* split-panel toggle */
+    .split-toggle {
+      min-height: 26px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .split-toggle:hover { border-color: var(--lemon); color: var(--lemon); }
+    .split-toggle.active { border-color: var(--lemon); color: var(--lemon); background: var(--lemon-dim); }
+
+    /* ---- hero ---- */
+    .hero { padding: 32px 0 0; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(200px, 0.8fr);
+      gap: 40px;
+      align-items: center;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-kicker {
+      margin-bottom: 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-disabled);
+    }
+    h1 {
+      max-width: 520px;
+      font-family: var(--font-head);
+      font-weight: 400;
+      font-size: clamp(1.6rem, 2.8vw, 2.2rem);
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+      color: var(--text-display);
+    }
+    .route-reference {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .route-reference code {
+      padding: 4px 8px;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      color: var(--lemon);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .hero-stat {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 6px;
+      text-align: center;
+    }
+    .hero-stat-value {
+      font-family: var(--font-display);
+      font-size: clamp(3.4rem, 6vw, 5rem);
+      font-weight: 800;
+      line-height: 1;
+      min-width: 1ch;
+      text-align: center;
+      color: var(--lemon);
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 0;
+      margin-top: 0;
+    }
+    .stat-row .stat { padding: 12px 4px; border-right: 1px solid var(--border); }
+    .stat-row .stat:last-child { border-right: none; }
+    .stat-value {
+      display: block;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text-display);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---- split panel layout ---- */
+    .app-body { display: flex; min-height: 0; }
+
+    body.split-mode .app-body {
+      position: fixed;
+      inset: 0;
+      top: var(--topnav-height, 90px);
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+    }
+
+    body.split-mode .main-content {
+      overflow-y: auto;
+      border-right: 1px solid var(--border);
+    }
+
+    body.split-mode .hero { display: none; }
+
+    .iframe-panel {
+      display: none;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    body.split-mode .iframe-panel { display: flex; }
+
+    .iframe-toolbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      min-height: 46px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .iframe-tool-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-display);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .iframe-tool-status {
+      flex: none;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-disabled);
+    }
+    .iframe-tool-status.running { color: var(--lemon); }
+    .iframe-actions { margin-left: auto; display: flex; gap: 8px; }
+    .iframe-btn {
+      min-height: 26px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .iframe-btn:hover { border-color: var(--text-primary); color: var(--text-primary); }
+    .iframe-btn.primary { border-color: var(--lemon); color: var(--lemon); background: var(--lemon-dim); }
+    .iframe-content { flex: 1; min-height: 0; }
+    .iframe-content iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+    }
+    .iframe-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--text-disabled);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    /* ---- workspace ---- */
+    .workspace { padding: 28px 0 64px; }
+
+    .section-header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: end;
+      margin-bottom: 16px;
+    }
+    h2 {
+      font-family: var(--font-head);
+      font-weight: 300;
+      font-size: clamp(1.5rem, 2.6vw, 2rem);
+      letter-spacing: -0.01em;
+      color: var(--text-display);
+    }
+    .section-meta {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-disabled);
+      text-align: right;
+    }
+
+    .field-group { display: grid; gap: 8px; }
+    .search-input {
+      width: 100%;
+      min-height: 36px;
+      padding: 8px 0;
+      border: none;
+      border-bottom: 1px solid var(--border-strong);
+      background: transparent;
+      outline: 0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .search-input::placeholder { color: var(--text-disabled); }
+    .search-input:focus { border-color: var(--lemon); }
+
+    .categories { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+    .category-chip {
+      min-height: 28px;
+      padding: 0 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .category-chip:hover { border-color: var(--text-secondary); color: var(--text-primary); }
+    .category-chip.active { border-color: var(--lemon); color: var(--lemon); background: var(--lemon-dim); }
+
+    /* ---- registry table ---- */
+    .registry-wrap { width: 100%; overflow-x: auto; }
+    .registry-table { min-width: 700px; display: grid; }
+
+    .registry-header {
+      display: grid;
+      grid-template-columns: minmax(200px, 1.2fr) minmax(220px, 1.3fr) minmax(160px, 0.9fr) 140px;
+      border-bottom: 1px solid var(--border-strong);
+    }
+    body.split-mode .registry-header {
+      grid-template-columns: minmax(180px, 1fr) 130px;
+    }
+    .registry-header > div {
+      padding: 0 12px 10px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-disabled);
+    }
+
+    .tool-row {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(200px, 1.2fr) minmax(220px, 1.3fr) minmax(160px, 0.9fr) 140px;
+      border-bottom: 1px solid var(--border);
+    }
+    body.split-mode .tool-row { grid-template-columns: minmax(180px, 1fr) 130px; }
+    body.split-mode .tool-row .address-cell,
+    body.split-mode .tool-row .routes-cell { display: none; }
+
+    .tool-row::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 2px;
+      background: var(--text-disabled);
+    }
+    .tool-row.running::before { background: var(--lemon); box-shadow: 0 0 8px rgba(245,217,78,0.5); }
+    .tool-row.conflict::before { background: var(--warn); }
+    .tool-row.selected { background: rgba(245,217,78,0.05); }
+    .tool-row:hover { background: rgba(255,255,255,0.02); }
+
+    .tool-row > div { padding: 16px 12px; min-width: 0; }
+    .identity-cell, .address-cell, .routes-cell, .actions-cell {
+      display: grid;
+      align-content: start;
+      gap: 8px;
+    }
+
+    .identity-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .tool-name { font-size: 14px; font-weight: 500; color: var(--text-display); }
+    .tool-description { max-width: 40ch; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--text-disabled);
+    }
+    .status-badge::before {
+      content: "";
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--text-disabled);
+    }
+    .status-badge.running { color: var(--lemon); }
+    .status-badge.running::before { background: var(--lemon); box-shadow: 0 0 5px rgba(245,217,78,0.8); }
+
+    .legacy-badge, .conflict-badge, .tag {
+      width: fit-content;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 4px;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .legacy-badge, .conflict-badge { min-height: 18px; padding: 0 6px; border: 1px solid var(--border-strong); color: var(--text-disabled); }
+    .conflict-badge { border-color: var(--warn); color: var(--warn); }
+    .crash-badge { min-height: 18px; padding: 0 6px; border: 1px solid rgba(217,113,79,0.4); color: var(--warn); border-radius: 4px; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; width: fit-content; display: inline-flex; align-items: center; }
+
+    .meta-strip { display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: var(--font-mono); font-size: 10px; color: var(--text-disabled); }
+    .meta-strip strong { color: var(--text-secondary); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .cell-label { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-disabled); }
+
+    .address-link { display: flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--text-primary); }
+    .address-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .address-link::after { content: "↗"; flex: 0 0 auto; color: var(--lemon); }
+    .address-link:hover { color: var(--lemon); }
+    .address-link.disabled { pointer-events: none; color: var(--text-disabled); }
+    .address-link.disabled::after { color: var(--text-disabled); }
+    .address-note { color: var(--text-disabled); font-family: var(--font-mono); font-size: 10px; }
+
+    .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+    .tag { min-height: 18px; padding: 0 6px; border: 1px solid var(--border); color: var(--text-disabled); }
+
+    .routes { display: grid; gap: 6px; }
+    .route-link { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-family: var(--font-mono); font-size: 11px; color: var(--text-primary); }
+    .route-link::after { content: "↗"; color: var(--lemon); }
+    .route-link:hover { color: var(--lemon); }
+
+    .actions-cell { align-content: center; gap: 6px; }
+    .actions-cell button {
+      width: 100%;
+      min-height: 28px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .actions-cell button:hover { border-color: var(--text-primary); }
+    .actions-cell .action-primary { border-color: var(--lemon); color: var(--lemon); background: var(--lemon-dim); }
+    .actions-cell .action-primary:hover { background: var(--lemon-dim-strong); }
+    .actions-cell .action-stop { color: var(--text-disabled); }
+    .actions-cell .action-logs { color: var(--text-disabled); font-size: 9px; }
+    .actions-cell .action-embed { color: var(--text-secondary); }
+
+    .empty { padding: 32px 12px; color: var(--text-disabled); font-family: var(--font-mono); font-size: 11px; }
+
+    /* ---- log drawer ---- */
+    .log-drawer {
+      grid-column: 1 / -1;
+      background: #0c0c0c;
+      border-top: 1px solid var(--border);
+      display: none;
+    }
+    .log-drawer.open { display: block; }
+    .log-drawer-inner {
+      padding: 12px;
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+    .log-line { padding: 1px 0; border-bottom: 1px solid rgba(255,255,255,0.03); }
+    .log-empty { color: var(--text-disabled); font-style: italic; }
+
+    /* ---- page browser overlay ---- */
+    .page-browser {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      background: var(--bg);
+    }
+    .page-browser[hidden] { display: none; }
+
+    .page-browser-top {
+      border-bottom: 1px solid var(--border-strong);
+      background: rgba(10,10,10,0.96);
+    }
+    .page-browser-top-inner {
+      min-height: 54px;
+      display: grid;
+      grid-template-columns: auto minmax(0,1fr) auto;
+      align-items: center;
+      gap: 18px;
+    }
+    .browser-back, .browser-open-default {
+      min-height: 30px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .browser-back:hover { border-color: var(--text-primary); color: var(--text-primary); }
+    .browser-open-default { border-color: var(--lemon); background: var(--lemon-dim); color: var(--lemon); }
+    .browser-open-default:hover { background: var(--lemon-dim-strong); }
+    .browser-title-wrap { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+    .browser-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-display); font-size: 14px; font-weight: 500; }
+    .browser-count { flex: none; color: var(--text-disabled); font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+    .page-browser-body { min-height: 0; overflow: auto; padding: 26px 0 48px; }
+    .page-browser-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding-bottom: 14px; border-bottom: 1px solid var(--border-strong); }
+    .page-browser-heading h2 { font-size: clamp(1.35rem, 2.2vw, 1.8rem); }
+    .page-browser-origin { max-width: 56ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-disabled); font-family: var(--font-mono); font-size: 10px; text-align: right; }
+    .page-directory { display: grid; }
+    .page-directory-header, .page-directory-row {
+      display: grid;
+      grid-template-columns: 52px minmax(220px, 0.9fr) minmax(300px, 1.4fr) 120px;
+      align-items: center;
+    }
+    .page-directory-header { border-bottom: 1px solid var(--border-strong); }
+    .page-directory-header > div { padding: 12px; color: var(--text-disabled); font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .page-directory-row { position: relative; min-height: 68px; border-bottom: 1px solid var(--border); }
+    .page-directory-row:hover { background: rgba(255,255,255,0.02); }
+    .page-directory-row.default::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--lemon); box-shadow: 0 0 8px rgba(245,217,78,0.45); }
+    .page-directory-row > div { min-width: 0; padding: 12px; }
+    .page-index { color: var(--text-disabled); font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .page-name-wrap { display: grid; gap: 5px; }
+    .page-name { color: var(--text-display); font-size: 13px; font-weight: 500; }
+    .default-page-badge { width: fit-content; min-height: 18px; display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid rgba(245,217,78,0.35); border-radius: 4px; color: var(--lemon); font-family: var(--font-mono); font-size: 8px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+    .page-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-family: var(--font-mono); font-size: 10px; }
+    .page-open { width: 100%; min-height: 30px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); color: var(--text-primary); font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+    .page-open:hover { border-color: var(--lemon); background: var(--lemon-dim); color: var(--lemon); }
+    .browse-pages { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 5px 0; border-bottom: 1px solid var(--border); color: var(--lemon); font-family: var(--font-mono); font-size: 11px; text-align: left; }
+    .browse-pages::after { content: "→"; }
+    .browse-pages:hover { color: var(--text-display); }
+
+    /* ---- env var modal ---- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0,0,0,0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface-raised);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 28px;
+      display: grid;
+      gap: 20px;
+    }
+    .modal-title { font-size: 16px; font-weight: 500; color: var(--text-display); }
+    .modal-desc { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+    .modal-fields { display: grid; gap: 14px; }
+    .modal-field { display: grid; gap: 6px; }
+    .modal-field label { font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-secondary); }
+    .modal-field input {
+      width: 100%;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      outline: none;
+    }
+    .modal-field input:focus { border-color: var(--lemon); }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .modal-btn {
+      min-height: 34px;
+      padding: 0 16px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .modal-btn:hover { border-color: var(--text-primary); color: var(--text-primary); }
+    .modal-btn.primary { border-color: var(--lemon); color: var(--lemon); background: var(--lemon-dim); }
+    .modal-btn.primary:hover { background: var(--lemon-dim-strong); }
+
+    /* ---- definitions / footer ---- */
+    .definitions { max-width: 900px; margin-top: 40px; }
+    .definition-list { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
+    .definition-row { display: grid; gap: 6px; padding: 0; border: none; }
+    .definition-row strong { font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lemon); }
+    .definition-row p { color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+
+    .brand-footer { padding: 20px 0 28px; border-top: 1px solid var(--border); }
+    .footer-grid { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .footer-wordmark { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-weight: 700; font-size: 11px; letter-spacing: 0.04em; color: var(--text-secondary); }
+    .footer-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-disabled); }
+
+    @media (max-width: 980px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 24px; }
+      .hero-dither-wrap { justify-self: start; }
+      .categories { justify-content: flex-start; }
+      .stat-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .stat-row .stat:nth-child(2) { border-right: none; }
+    }
+    @media (max-width: 720px) {
+      .shell { padding-inline: 16px; }
+      .toolbar-row { flex-wrap: wrap; height: auto; padding: 8px 0; }
+      .toolbar-row .field-group { flex: 1 1 100%; }
+      .toolbar-row .categories { justify-content: flex-start; }
+      .hero-dither-wrap { width: auto; height: auto; overflow: visible; }
+      .hero-stat { justify-items: start; text-align: left; }
+      .signal-hero { display: none; }
+      .section-header { grid-template-columns: 1fr; }
+      .section-meta { text-align: left; }
+      .definition-list { grid-template-columns: 1fr; gap: 14px; }
+      body.split-mode .app-body { grid-template-columns: 1fr; }
+      body.split-mode .iframe-panel { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="topnav" aria-label="serve-local navigation">
+    <div class="shell topnav-inner">
+      <a class="brand" href="/" aria-label="serve-local home">
+        <span class="dot-mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        serve-local
+      </a>
+      <canvas class="signal signal-nav" id="signal-nav" width="54" height="14" aria-hidden="true"></canvas>
+      <div class="nav-status" aria-label="Runtime status">
+        <span class="status-pill">router online</span>
+        <span class="port-pill">:9999</span>
+        <span class="sse-pill" id="sse-pill" title="Server-Sent Events connection">SSE</span>
+        <button class="split-toggle" id="split-toggle" type="button" title="Toggle split-panel mode">Split</button>
+      </div>
+    </div>
+    <div class="shell toolbar-row" aria-label="Tool filters">
+      <label class="field-group" style="gap:4px">
+        <input class="search-input" id="search" type="search" placeholder="SEARCH NAME, CATEGORY, TAG, ID…" autocomplete="off">
+      </label>
+      <div id="categories" class="categories"></div>
+    </div>
+  </nav>
+
+  <div class="app-body">
+    <div class="main-content">
+      <header class="hero">
+        <div class="shell">
+          <div class="hero-grid">
+            <div>
+              <p class="hero-kicker">Local tool shelf</p>
+              <h1>Permanent address. Any port.</h1>
+              <div class="route-reference">
+                <span class="mono-label">Route pattern</span>
+                <code>http://&lt;tool-id&gt;.localhost:9999</code>
+              </div>
+            </div>
+            <div class="hero-dither-wrap">
+              <canvas class="signal signal-hero" id="signal-hero" width="220" height="140" aria-hidden="true"></canvas>
+              <div class="hero-stat" aria-label="Active tools">
+                <span class="mono-label">Active now</span>
+                <strong class="hero-stat-value" id="metric-running">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="stat-row" aria-label="Workspace summary">
+            <div class="stat">
+              <span class="mono-label">Installed</span>
+              <strong class="stat-value" id="metric-total">—</strong>
+            </div>
+            <div class="stat">
+              <span class="mono-label">Sleeping</span>
+              <strong class="stat-value" id="metric-stopped">—</strong>
+            </div>
+            <div class="stat">
+              <span class="mono-label">Control plane</span>
+              <strong class="stat-value" id="metric-port">9999</strong>
+            </div>
+            <div class="stat">
+              <span class="mono-label">Routing model</span>
+              <strong class="stat-value" style="font-size:14px">ID → PORT</strong>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div class="shell">
+          <section aria-labelledby="registry-title">
+            <div class="section-header">
+              <div><h2 id="registry-title">Local tool registry</h2></div>
+              <p class="section-meta" id="registry-summary">Connecting…</p>
+            </div>
+
+            <div class="registry-wrap">
+              <div class="registry-table">
+                <div class="registry-header" aria-hidden="true">
+                  <div>Tool</div>
+                  <div class="hide-split">Stable address</div>
+                  <div class="hide-split">Launch routes</div>
+                  <div>Actions</div>
+                </div>
+                <div id="project-grid"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="definitions" aria-labelledby="how-title">
+            <h3 id="how-title">How serve-local thinks about tools</h3>
+            <div class="definition-list">
+              <div class="definition-row">
+                <strong>Identity</strong>
+                <p>The manifest id becomes the permanent localhost name you can bookmark and reuse.</p>
+              </div>
+              <div class="definition-row">
+                <strong>Runtime</strong>
+                <p>Internal ports are disposable. serve-local chooses one when a tool wakes and releases it when the tool stops.</p>
+              </div>
+              <div class="definition-row">
+                <strong>Legacy tools</strong>
+                <p>A folder with an HTML file still works without a manifest. Add one only when you want richer identity, metadata, or launch routes.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="brand-footer">
+        <div class="shell footer-grid">
+          <div class="footer-wordmark">
+            <span class="dot-mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span>
+            serve-local v2
+          </div>
+          <div class="footer-meta">
+            <span>Local-only runtime</span>
+            <span>Stable localhost identities</span>
+            <span id="refresh-note">SSE / live updates</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Split-panel iframe viewer -->
+    <div class="iframe-panel" id="iframe-panel" aria-label="Tool preview panel">
+      <div class="iframe-toolbar">
+        <span class="iframe-tool-name" id="iframe-tool-name">No tool selected</span>
+        <span class="iframe-tool-status" id="iframe-tool-status">—</span>
+        <div class="iframe-actions">
+          <button class="iframe-btn" id="iframe-restart-btn" type="button">Restart</button>
+          <button class="iframe-btn" id="iframe-logs-btn" type="button">Logs</button>
+          <button class="iframe-btn primary" id="iframe-open-btn" type="button">Open ↗</button>
+        </div>
+      </div>
+      <div class="iframe-content" id="iframe-content">
+        <div class="iframe-placeholder">Select a tool from the registry<br>to preview it here</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Page browser overlay -->
+  <section class="page-browser" id="page-browser" hidden aria-label="Project HTML directory">
+    <div class="page-browser-top">
+      <div class="shell page-browser-top-inner">
+        <button class="browser-back" id="browser-back" type="button">← Registry</button>
+        <div class="browser-title-wrap">
+          <span class="browser-title" id="browser-title">Project pages</span>
+          <span class="browser-count" id="browser-count"></span>
+        </div>
+        <button class="browser-open-default" id="browser-open-default" type="button">Open default ↗</button>
+      </div>
+    </div>
+    <div class="page-browser-body">
+      <div class="shell">
+        <div class="page-browser-heading">
+          <div>
+            <span class="mono-label">HTML directory</span>
+            <h2 id="browser-heading">Available pages</h2>
+          </div>
+          <div class="page-browser-origin" id="browser-origin"></div>
+        </div>
+        <div class="page-directory">
+          <div class="page-directory-header" aria-hidden="true">
+            <div>#</div><div>Page</div><div>File path</div><div>Action</div>
+          </div>
+          <div id="page-directory-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Environment variable collection modal -->
+  <div class="modal-backdrop" id="env-modal" hidden role="dialog" aria-modal="true" aria-labelledby="env-modal-title">
+    <div class="modal">
+      <div>
+        <div class="modal-title" id="env-modal-title">Configure environment</div>
+        <p class="modal-desc" id="env-modal-desc">This tool requires some values before it can start.</p>
+      </div>
+      <div class="modal-fields" id="env-modal-fields"></div>
+      <div class="modal-actions">
+        <button class="modal-btn" id="env-modal-cancel" type="button">Cancel</button>
+        <button class="modal-btn primary" id="env-modal-save" type="button">Save &amp; Start</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ===== state ===== */
+    const state = {
+      projects: [],
+      query: '',
+      category: 'All',
+      browserProject: null,
+      splitMode: localStorage.getItem('serve-local-split') === '1',
+      selectedProject: null,   // project_key of tool shown in iframe
+      openLogs: new Set(),      // project_keys with log drawer open
+      envModalPending: null,    // { project, resolve } for env-collection flow
+    };
+
+    /* ===== signal canvases ===== */
+    function mountSignal(canvasId, { cols, rows, cell, gap, color = '245,217,78', density = 0.18, tick = 140 }) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return () => {};
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = cols * (cell + gap) - gap;
+      const h = rows * (cell + gap) - gap;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.scale(dpr, dpr);
+      let activity = 0.18;
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const lit = Math.random() < density * (0.6 + activity);
+          const alpha = lit ? (0.35 + Math.random() * 0.65) * activity + 0.15 : 0.04 + Math.random() * 0.05;
+          ctx.fillStyle = `rgba(${color},${Math.min(alpha, 1).toFixed(2)})`;
+          ctx.fillRect(c * (cell + gap), r * (cell + gap), cell, cell);
+        }
+      }
+      setInterval(draw, tick);
+      draw();
+      return (v) => { activity = v; };
+    }
+
+    const setNavSignal = mountSignal('signal-nav', { cols: 13, rows: 3, cell: 2, gap: 2, tick: 160 });
+    const setHeroSignal = mountSignal('signal-hero', { cols: 44, rows: 28, cell: 3, gap: 2, tick: 220, density: 0.055 });
+
+    /* ===== utils ===== */
+    const esc = (v) => String(v ?? '')
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+
+    const safeRoute = (v) => { const r = String(v || '/'); return r.startsWith('/') ? r : `/${r}`; };
+    const projectRef = (p) => p.project_key || p.name;
+    const findProject = (ref) => state.projects.find(p => projectRef(p) === ref || p.name === ref || p.id === ref);
+    const hasConflict = (p) => Boolean(p.slug_conflict || p.id_conflict);
+    const encodeProjectPath = (path) => String(path||'').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    const humanizeHtml = (path) => {
+      const raw = String(path||'').split('/').pop() || 'Untitled';
+      const base = raw.replace(/\.html?$/i, '');
+      if (base.toLowerCase() === 'index') return 'Index';
+      return base.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    };
+
+    /* ===== split panel ===== */
+    const splitToggleBtn = document.getElementById('split-toggle');
+    function applySplitMode() {
+      document.body.classList.toggle('split-mode', state.splitMode);
+      splitToggleBtn.classList.toggle('active', state.splitMode);
+      localStorage.setItem('serve-local-split', state.splitMode ? '1' : '0');
+    }
+    applySplitMode();
+
+    splitToggleBtn.addEventListener('click', () => {
+      state.splitMode = !state.splitMode;
+      applySplitMode();
+      renderProjects();
+    });
+
+    /* ===== iframe panel ===== */
+    const iframePanel = document.getElementById('iframe-panel');
+    const iframeContent = document.getElementById('iframe-content');
+    const iframeToolName = document.getElementById('iframe-tool-name');
+    const iframeToolStatus = document.getElementById('iframe-tool-status');
+    const iframeOpenBtn = document.getElementById('iframe-open-btn');
+    const iframeRestartBtn = document.getElementById('iframe-restart-btn');
+    const iframeLogsBtn = document.getElementById('iframe-logs-btn');
+
+    function loadIframe(project) {
+      state.selectedProject = projectRef(project);
+      iframeToolName.textContent = project.display_name || project.name;
+      iframeToolStatus.textContent = project.running ? 'Running' : 'Sleeping';
+      iframeToolStatus.className = 'iframe-tool-status' + (project.running ? ' running' : '');
+      iframeOpenBtn.dataset.project = projectRef(project);
+      iframeRestartBtn.dataset.project = projectRef(project);
+      iframeLogsBtn.dataset.project = projectRef(project);
+
+      if (!hasConflict(project) && project.stable_url) {
+        iframeContent.innerHTML = `<iframe id="tool-iframe" src="${esc(project.stable_url)}" title="${esc(project.display_name || project.name)}" allow="cross-origin-isolated"></iframe>`;
+      } else {
+        iframeContent.innerHTML = `<div class="iframe-placeholder">Cannot preview tool — ${hasConflict(project) ? 'ID conflict' : 'no stable URL'}</div>`;
+      }
+      renderProjects();
+    }
+
+    function updateIframeStatus() {
+      if (!state.selectedProject) return;
+      const project = findProject(state.selectedProject);
+      if (!project) return;
+      iframeToolStatus.textContent = project.running ? 'Running' : 'Sleeping';
+      iframeToolStatus.className = 'iframe-tool-status' + (project.running ? ' running' : '');
+    }
+
+    iframeOpenBtn.addEventListener('click', () => {
+      const project = findProject(iframeOpenBtn.dataset.project);
+      if (project) openProject(projectRef(project));
+    });
+
+    iframeRestartBtn.addEventListener('click', async () => {
+      const ref = iframeRestartBtn.dataset.project;
+      if (ref) await callServer('restart', ref);
+    });
+
+    iframeLogsBtn.addEventListener('click', () => {
+      const ref = iframeLogsBtn.dataset.project;
+      if (ref) {
+        state.openLogs.has(ref) ? state.openLogs.delete(ref) : state.openLogs.add(ref);
+        renderProjects();
+      }
+    });
+
+    /* ===== log drawers ===== */
+    const logCache = {};
+
+    async function refreshLogs(projectKey) {
+      try {
+        const res = await fetch(`/api/logs/${projectKey}`, { cache: 'no-store' });
+        const data = await res.json();
+        logCache[projectKey] = data.lines || [];
+        renderLogDrawer(projectKey);
+      } catch { /* ignore */ }
+    }
+
+    function renderLogDrawer(projectKey) {
+      const drawer = document.getElementById(`log-drawer-${projectKey}`);
+      if (!drawer) return;
+      const lines = logCache[projectKey] || [];
+      const inner = drawer.querySelector('.log-drawer-inner');
+      if (!inner) return;
+      if (!lines.length) {
+        inner.innerHTML = '<span class="log-empty">No output captured yet.</span>';
+      } else {
+        inner.innerHTML = lines.map(l => `<div class="log-line">${esc(l)}</div>`).join('');
+        inner.scrollTop = inner.scrollHeight;
+      }
+    }
+
+    /* ===== env modal ===== */
+    const envModal = document.getElementById('env-modal');
+    const envModalFields = document.getElementById('env-modal-fields');
+    const envModalDesc = document.getElementById('env-modal-desc');
+    const envModalCancel = document.getElementById('env-modal-cancel');
+    const envModalSave = document.getElementById('env-modal-save');
+
+    function showEnvModal(project) {
+      return new Promise((resolve) => {
+        state.envModalPending = { project, resolve };
+        const missingKeys = project.missing_env || [];
+        envModalDesc.textContent = `"${project.display_name || project.name}" requires some configuration before it can start.`;
+        envModalFields.innerHTML = missingKeys.map(entry => `
+          <div class="modal-field">
+            <label for="env-${esc(entry.key)}">${esc(entry.label || entry.key)}</label>
+            <input
+              id="env-${esc(entry.key)}"
+              type="${entry.secret ? 'password' : 'text'}"
+              data-env-key="${esc(entry.key)}"
+              placeholder="${esc(entry.label || entry.key)}"
+              autocomplete="off"
+            >
+          </div>
+        `).join('');
+        envModal.hidden = false;
+        const first = envModalFields.querySelector('input');
+        if (first) first.focus();
+      });
+    }
+
+    async function saveEnvAndClose(cancelled) {
+      if (!state.envModalPending) return;
+      const { project, resolve } = state.envModalPending;
+      state.envModalPending = null;
+      envModal.hidden = true;
+
+      if (cancelled) { resolve(false); return; }
+
+      const inputs = envModalFields.querySelectorAll('[data-env-key]');
+      for (const input of inputs) {
+        if (!input.value.trim()) continue;
+        await fetch('/api/env', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_path: project.project_path, key: input.dataset.envKey, value: input.value }),
+        }).catch(() => {});
+      }
+      resolve(true);
+    }
+
+    envModalCancel.addEventListener('click', () => saveEnvAndClose(true));
+    envModalSave.addEventListener('click', () => saveEnvAndClose(false));
+    envModal.addEventListener('keydown', e => { if (e.key === 'Escape') saveEnvAndClose(true); });
+
+    /* ===== API calls ===== */
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status', { cache: 'no-store' });
+        const data = await res.json();
+        state.projects = Array.isArray(data.projects) ? data.projects : [];
+        renderMetrics(data);
+        renderCategories();
+        renderProjects();
+        updateIframeStatus();
+        document.getElementById('refresh-note').textContent = `SSE live · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      } catch {
+        document.getElementById('registry-summary').textContent = 'Control API unavailable.';
+      }
+    }
+
+    async function callServer(endpoint, ref) {
+      const res = await fetch(`/api/${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project: ref }),
+      });
+      const data = await res.json();
+      state.projects = Array.isArray(data.projects) ? data.projects : [];
+      renderMetrics(data);
+      renderCategories();
+      renderProjects();
+      updateIframeStatus();
+      return data;
+    }
+
+    async function openProject(ref) {
+      let project = findProject(ref);
+      if (!project || hasConflict(project) || !project.stable_url) return;
+
+      // Collect missing env vars before starting.
+      if ((project.missing_env || []).length > 0) {
+        const saved = await showEnvModal(project);
+        if (!saved) return;
+      }
+
+      const win = window.open('', '_blank');
+      try {
+        if (!project.running) {
+          const data = await callServer('start', ref);
+          project = data.projects.find(p => projectRef(p) === ref) || project;
+        }
+        if (project.stable_url) win.location = project.stable_url;
+        else win.close();
+      } catch { win?.close(); }
+    }
+
+    async function openProjectPage(ref, pagePath) {
+      let project = findProject(ref);
+      if (!project || hasConflict(project) || !project.stable_origin) return;
+      const win = window.open('', '_blank');
+      try {
+        if (!project.running) {
+          const data = await callServer('start', ref);
+          project = data.projects.find(p => projectRef(p) === ref) || project;
+        }
+        const encoded = encodeProjectPath(pagePath);
+        if (encoded) win.location = `${project.stable_origin}/${encoded}`;
+        else win.close();
+      } catch { win?.close(); }
+    }
+
+    async function embedProject(ref) {
+      let project = findProject(ref);
+      if (!project) return;
+
+      if ((project.missing_env || []).length > 0) {
+        const saved = await showEnvModal(project);
+        if (!saved) return;
+      }
+
+      if (!project.running) {
+        const data = await callServer('start', ref);
+        project = data.projects.find(p => projectRef(p) === ref) || project;
+      }
+      loadIframe(project);
+    }
+
+    /* ===== render ===== */
+    function renderMetrics(data) {
+      const total = Number(data.total_count ?? state.projects.length);
+      const running = Number(data.running_count ?? state.projects.filter(p => p.running).length);
+      document.getElementById('metric-total').textContent = total;
+      document.getElementById('metric-running').textContent = running;
+      document.getElementById('metric-stopped').textContent = Math.max(total - running, 0);
+      document.getElementById('metric-port').textContent = data.control_port ?? 9999;
+      const ratio = total > 0 ? running / total : 0;
+      const level = Math.min(1, 0.15 + ratio * 0.85);
+      setNavSignal(level);
+      setHeroSignal(level);
+    }
+
+    function renderCategories() {
+      const root = document.getElementById('categories');
+      const cats = ['All', ...new Set(state.projects.map(p => p.category || 'Uncategorized'))];
+      if (!cats.includes(state.category)) state.category = 'All';
+      root.innerHTML = cats.map(cat => `
+        <button class="category-chip ${state.category === cat ? 'active' : ''}" data-category="${esc(cat)}">${esc(cat)}</button>
+      `).join('');
+      root.querySelectorAll('[data-category]').forEach(btn => {
+        btn.addEventListener('click', () => { state.category = btn.dataset.category; renderCategories(); renderProjects(); });
+      });
+    }
+
+    function filteredProjects() {
+      const q = state.query.trim().toLowerCase();
+      return state.projects.filter(p => {
+        const catOk = state.category === 'All' || (p.category || 'Uncategorized') === state.category;
+        const hay = [p.display_name, p.name, p.id, p.description, p.category, p.version, ...(p.tags||[])].join(' ').toLowerCase();
+        return catOk && (!q || hay.includes(q));
+      });
+    }
+
+    function renderProjects() {
+      const grid = document.getElementById('project-grid');
+      const projects = filteredProjects();
+      const running = state.projects.filter(p => p.running).length;
+      document.getElementById('registry-summary').textContent =
+        `${projects.length} visible · ${state.projects.length} installed · ${running} active · live updates`;
+
+      if (!projects.length) {
+        grid.innerHTML = `<div class="empty">No tools match this view.</div>`;
+        return;
+      }
+
+      grid.innerHTML = projects.map(p => {
+        const canRun = p.server_type !== 'static' || Boolean(p.entry_file);
+        const conflict = hasConflict(p);
+        const statusText = conflict ? 'ID conflict' : (p.running ? 'Running' : 'Sleeping');
+        const desc = esc(p.description || (p.manifest_state === 'legacy' ? 'Legacy tool.' : 'No description.'));
+        const stableAddr = conflict
+          ? 'Duplicate manifest id — choose a unique id'
+          : esc((p.stable_url || p.stable_origin || '').replace(/^http:\/\//, ''));
+        const stableHref = conflict ? '' : esc(p.stable_url || p.stable_origin || '');
+        const internalPort = p.running ? `:${p.port}` : 'dynamic';
+        const tags = p.tags || [];
+        const routes = p.launch_routes || [];
+        const htmlCount = Number(p.html_count ?? (p.html_files||[]).length);
+        const browseable = p.server_type === 'static' && htmlCount > 1;
+        const ref = projectRef(p);
+        const isSelected = ref === state.selectedProject;
+        const crashBadge = p.crash_count > 0 ? `<span class="crash-badge">${p.crash_count} crash${p.crash_count > 1 ? 'es' : ''}</span>` : '';
+        const envBadge = (p.missing_env||[]).length > 0
+          ? `<span class="legacy-badge" title="Missing env vars: ${esc((p.missing_env||[]).map(e=>e.key).join(', '))}">env needed</span>` : '';
+        const manifestBadge = conflict
+          ? `<span class="conflict-badge">id conflict</span>`
+          : p.manifest_state === 'legacy' ? `<span class="legacy-badge">legacy</span>` : '';
+
+        const manifestRoutes = routes.length && !conflict
+          ? routes.map(r => {
+              const rp = safeRoute(r.path || '/');
+              return `<a class="route-link" href="${esc(p.stable_origin + rp)}" target="_blank" rel="noopener"><span>${esc(r.label || rp)}</span></a>`;
+            }).join('') : '';
+
+        const pageBrowserRoute = browseable && !conflict
+          ? `<button class="browse-pages" type="button" data-action="browse" data-project="${esc(ref)}"><span>Browse ${htmlCount} HTML pages</span></button>` : '';
+
+        const routeLinks = (manifestRoutes || pageBrowserRoute)
+          ? `<div class="routes">${pageBrowserRoute}${manifestRoutes}</div>`
+          : `<div class="address-note">${p.running ? 'Default route ready.' : 'Wake-on-access available.'}</div>`;
+
+        const logsOpen = state.openLogs.has(ref);
+        const logsDrawerHtml = `
+          <div class="log-drawer ${logsOpen ? 'open' : ''}" id="log-drawer-${esc(ref)}">
+            <div class="log-drawer-inner"><span class="log-empty">Loading…</span></div>
+          </div>`;
+
+        const statusClass = conflict ? 'conflict' : (p.running ? 'running' : 'sleeping');
+
+        return `
+          <article class="tool-row ${statusClass} ${isSelected ? 'selected' : ''}">
+            <div class="identity-cell">
+              <div class="identity-top">
+                <span class="tool-name">${esc(p.display_name || p.name)}</span>
+                <span class="status-badge ${statusClass}">${esc(statusText)}</span>
+              </div>
+              <p class="tool-description">${desc}</p>
+              <div class="meta-strip">
+                <span>${esc(p.category || 'Uncategorized')}</span>
+                ${p.version ? `<span>v <strong>${esc(p.version)}</strong></span>` : ''}
+                <span>${esc(p.server_type || 'static')}</span>
+                ${manifestBadge}${crashBadge}${envBadge}
+              </div>
+            </div>
+
+            <div class="address-cell">
+              <span class="cell-label">Permanent address</span>
+              <a class="address-link ${conflict ? 'disabled' : ''}" href="${stableHref || '#'}" target="_blank" rel="noopener" title="${stableAddr}">
+                <span>${stableAddr}</span>
+              </a>
+              <div class="meta-strip">
+                <span>internal <strong>${esc(internalPort)}</strong></span>
+                <span>id <strong>${esc(p.id)}</strong></span>
+                <span>entry <strong>${esc(p.entry_file || 'runtime')}</strong></span>
+                ${htmlCount ? `<span>pages <strong>${htmlCount}</strong></span>` : ''}
+              </div>
+              ${tags.length ? `<div class="tags">${tags.slice(0,6).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+            </div>
+
+            <div class="routes-cell">
+              <span class="cell-label">Available routes</span>
+              ${routeLinks}
+            </div>
+
+            <div class="actions-cell">
+              <button class="action-primary" data-action="open" data-project="${esc(ref)}" ${(!canRun||conflict)?'disabled':''}>
+                ${p.running ? 'Open ↗' : 'Wake + open ↗'}
+              </button>
+              ${p.running
+                ? `<button class="action-stop" data-action="stop" data-project="${esc(ref)}">Stop</button>`
+                : `<button data-action="start" data-project="${esc(ref)}" ${(!canRun||conflict)?'disabled':''}>Start</button>`}
+              ${state.splitMode
+                ? `<button class="action-embed" data-action="embed" data-project="${esc(ref)}" ${(!canRun||conflict)?'disabled':''}>Preview</button>`
+                : ''}
+              <button class="action-logs" data-action="logs" data-project="${esc(ref)}">Logs ${logsOpen ? '▲' : '▼'}</button>
+            </div>
+
+            ${logsDrawerHtml}
+          </article>`;
+      }).join('');
+
+      // Immediately populate open log drawers.
+      state.openLogs.forEach(async (ref) => {
+        await refreshLogs(ref);
+      });
+    }
+
+    /* ===== event delegation ===== */
+    document.getElementById('project-grid').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-action][data-project]');
+      if (!btn || btn.disabled) return;
+      const action = btn.dataset.action;
+      const ref = btn.dataset.project;
+      if (action === 'open') openProject(ref);
+      else if (action === 'browse') openPageBrowser(ref);
+      else if (action === 'start') {
+        const p = findProject(ref);
+        if (p && (p.missing_env||[]).length) { const ok = await showEnvModal(p); if (!ok) return; }
+        callServer('start', ref);
+      }
+      else if (action === 'stop') callServer('stop', ref);
+      else if (action === 'embed') embedProject(ref);
+      else if (action === 'logs') {
+        state.openLogs.has(ref) ? state.openLogs.delete(ref) : state.openLogs.add(ref);
+        renderProjects();
+        if (state.openLogs.has(ref)) refreshLogs(ref);
+      }
+    });
+
+    /* ===== page browser ===== */
+    function closePageBrowser() {
+      state.browserProject = null;
+      document.getElementById('page-browser').hidden = true;
+      document.body.style.overflow = '';
+    }
+
+    function openPageBrowser(ref) {
+      const project = findProject(ref);
+      if (!project) return;
+      const html = Array.isArray(project.html_files) ? project.html_files : [];
+      if (html.length < 2) return;
+      state.browserProject = ref;
+
+      document.getElementById('browser-title').textContent = project.display_name || project.name;
+      document.getElementById('browser-heading').textContent = project.display_name || project.name;
+      document.getElementById('browser-count').textContent = `${html.length} HTML pages`;
+      document.getElementById('browser-origin').textContent = project.stable_origin || '';
+      document.getElementById('browser-open-default').dataset.project = ref;
+
+      const entry = String(project.entry_file || '');
+      document.getElementById('page-directory-list').innerHTML = html.map((path, i) => {
+        const isDefault = path === entry || `/${path}` === project.default_route;
+        return `
+          <div class="page-directory-row ${isDefault ? 'default' : ''}">
+            <div><span class="page-index">${String(i+1).padStart(2,'0')}</span></div>
+            <div class="page-name-wrap">
+              <span class="page-name">${esc(humanizeHtml(path))}</span>
+              ${isDefault ? '<span class="default-page-badge">default</span>' : ''}
+            </div>
+            <div><span class="page-path" title="${esc(path)}">${esc(path)}</span></div>
+            <div><button class="page-open" type="button" data-page-open="${esc(path)}" data-project="${esc(ref)}">Open ↗</button></div>
+          </div>`;
+      }).join('');
+
+      document.getElementById('page-browser').hidden = false;
+      document.body.style.overflow = 'hidden';
+      document.getElementById('browser-back').focus();
+    }
+
+    document.getElementById('browser-back').addEventListener('click', closePageBrowser);
+    document.getElementById('browser-open-default').addEventListener('click', e => {
+      const ref = e.currentTarget.dataset.project;
+      if (ref) openProject(ref);
+    });
+    document.getElementById('page-directory-list').addEventListener('click', e => {
+      const btn = e.target.closest('[data-page-open][data-project]');
+      if (btn) openProjectPage(btn.dataset.project, btn.dataset.pageOpen);
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (!document.getElementById('page-browser').hidden) closePageBrowser();
+        else if (!document.getElementById('env-modal').hidden) saveEnvAndClose(true);
+      }
+    });
+
+    document.getElementById('search').addEventListener('input', e => {
+      state.query = e.target.value;
+      renderProjects();
+    });
+
+    /* ===== SSE — replaces polling ===== */
+    const ssePill = document.getElementById('sse-pill');
+    let sseRetryDelay = 1000;
+
+    function connectSSE() {
+      const es = new EventSource('/api/events');
+
+      es.addEventListener('open', () => {
+        ssePill.classList.add('live');
+        sseRetryDelay = 1000;
+      });
+
+      // Registry changed → re-fetch status.
+      es.addEventListener('registry_changed', () => fetchStatus());
+
+      // Server lifecycle.
+      es.addEventListener('server_started', () => fetchStatus());
+      es.addEventListener('server_stopped', () => fetchStatus());
+      es.addEventListener('server_crashed', () => fetchStatus());
+
+      // Log lines — update open drawers in real time.
+      es.addEventListener('log_line', (e) => {
+        try {
+          const { project_key: pk, line } = JSON.parse(e.data);
+          if (!state.openLogs.has(pk)) return;
+          if (!logCache[pk]) logCache[pk] = [];
+          logCache[pk].push(line);
+          if (logCache[pk].length > 500) logCache[pk] = logCache[pk].slice(-500);
+          renderLogDrawer(pk);
+        } catch { /* ignore */ }
+      });
+
+      es.onerror = () => {
+        ssePill.classList.remove('live');
+        es.close();
+        // Exponential backoff reconnect.
+        setTimeout(connectSSE, sseRetryDelay);
+        sseRetryDelay = Math.min(sseRetryDelay * 2, 30000);
+      };
+    }
+
+    /* ===== boot ===== */
+    fetchStatus();
+    connectSSE();
+  </script>
+</body>
+</html>
