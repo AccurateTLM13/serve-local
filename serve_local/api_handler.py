@@ -68,6 +68,8 @@ def make_handler(registry, process_manager):
             if parsed.path.startswith("/tool/"):
                 self._handle_tool_path(parsed.path, parsed.query)
                 return
+            if self._route_tool_fallback():
+                return
             self._serve_ui()
 
         def do_HEAD(self):
@@ -76,6 +78,8 @@ def make_handler(registry, process_manager):
             parsed = urlsplit(self.path)
             if parsed.path.startswith("/tool/"):
                 self._handle_tool_path(parsed.path, parsed.query)
+                return
+            if self._route_tool_fallback():
                 return
             self._serve_ui()
 
@@ -97,14 +101,23 @@ def make_handler(registry, process_manager):
             if ref:
                 sub = parsed.path.lstrip("/api/")
                 endpoint = parsed.path[5:]  # strip /api/
-                if endpoint == "start":
-                    self._pm.start(ref)
-                elif endpoint == "stop":
-                    self._pm.stop(ref)
-                elif endpoint == "restart":
-                    self._pm.restart(ref)
-            broker.publish("registry_changed")
-            self._send_json(self._build_status())
+            if parsed.path in {"/api/start", "/api/stop", "/api/restart"}:
+                data = self._read_json()
+                ref = data.get("project")
+                if ref:
+                    endpoint = parsed.path[5:]  # strip /api/
+                    if endpoint == "start":
+                        self._pm.start(ref)
+                    elif endpoint == "stop":
+                        self._pm.stop(ref)
+                    elif endpoint == "restart":
+                        self._pm.restart(ref)
+                broker.publish("registry_changed")
+                self._send_json(self._build_status())
+                return
+            if self._route_tool_fallback():
+                return
+            self.send_error(404)
 
         def do_PUT(self):
             self._forward_or_404()
@@ -121,6 +134,8 @@ def make_handler(registry, process_manager):
             parsed = urlsplit(self.path)
             if parsed.path.startswith("/tool/"):
                 self._handle_tool_path(parsed.path, parsed.query)
+                return
+            if self._route_tool_fallback():
                 return
             self.send_response(204)
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -221,6 +236,16 @@ def make_handler(registry, process_manager):
             if len(parts) < 3 or not parts[2]:
                 self.send_error(404, "Tool id required")
                 return
+
+            # Redirect /tool/<slug> (no trailing slash) to /tool/<slug>/
+            # so relative paths in HTML resolve properly under /tool/<slug>/
+            if len(parts) == 3 and not path.endswith("/"):
+                location = f"{path}/" + (f"?{query}" if query else "")
+                self.send_response(301)
+                self.send_header("Location", location)
+                self.end_headers()
+                return
+
             slug = slugify(parts[2])
             record = self._registry.find_by_slug(slug)
             if not record:
@@ -258,6 +283,8 @@ def make_handler(registry, process_manager):
                     location = f"/tool/{slug}{location}"
                 self.send_response(302)
                 self.send_header("Location", location)
+                if not via_subdomain and record.get("slug"):
+                    self.send_header("Set-Cookie", f"_serve_local_tool={record['slug']}; Path=/; SameSite=Lax")
                 self.end_headers()
                 return
 
@@ -283,7 +310,61 @@ def make_handler(registry, process_manager):
                 return
 
             # Plain HTTP proxy.
-            proxy_http(self, info["port"], upstream_path=effective_path)
+            extra_headers = {}
+            if not via_subdomain and record.get("slug"):
+                extra_headers["Set-Cookie"] = f"_serve_local_tool={record['slug']}; Path=/; SameSite=Lax"
+            proxy_http(self, info["port"], upstream_path=effective_path, extra_headers=extra_headers)
+
+        def _route_tool_fallback(self) -> bool:
+            """
+            Route un-prefixed asset requests (e.g. /assets/app.js, /@vite/client, /api/data)
+            originating from path-routed tools using Referer header or session cookie.
+            """
+            parsed = urlsplit(self.path)
+            raw_path = parsed.path
+
+            # Never hijack serve-local control plane routes or UI root
+            if raw_path in {"", "/", "/index.html"}:
+                return False
+            if raw_path.startswith("/tool/"):
+                return False
+            if raw_path in {"/api/status", "/api/events", "/api/env", "/api/start", "/api/stop", "/api/restart"}:
+                return False
+            if raw_path.startswith("/api/logs/"):
+                return False
+
+            slug = None
+            # 1. Try Referer header (e.g. http://localhost:9999/tool/my-slug/...)
+            referer = self.headers.get("Referer", "")
+            if referer:
+                ref_parts = urlsplit(referer)
+                if "/tool/" in ref_parts.path:
+                    sub = ref_parts.path.split("/tool/", 1)[1]
+                    slug_candidate = sub.split("/", 1)[0].strip()
+                    if slug_candidate:
+                        slug = slugify(slug_candidate)
+
+            # 2. Try _serve_local_tool cookie
+            if not slug:
+                cookie_header = self.headers.get("Cookie", "")
+                if "_serve_local_tool=" in cookie_header:
+                    for part in cookie_header.split(";"):
+                        part = part.strip()
+                        if part.startswith("_serve_local_tool="):
+                            cookie_val = part.split("=", 1)[1].strip()
+                            if cookie_val:
+                                slug = slugify(cookie_val)
+                            break
+
+            if not slug:
+                return False
+
+            record = self._registry.find_by_slug(slug)
+            if not record:
+                return False
+
+            self._serve_tool(record, self.path, upstream_path=self.path, via_subdomain=False, query=parsed.query)
+            return True
 
         # ------------------------------------------- multi-verb forward helper
 
@@ -293,6 +374,8 @@ def make_handler(registry, process_manager):
             parsed = urlsplit(self.path)
             if parsed.path.startswith("/tool/"):
                 self._handle_tool_path(parsed.path, parsed.query)
+                return
+            if self._route_tool_fallback():
                 return
             self.send_error(404)
 

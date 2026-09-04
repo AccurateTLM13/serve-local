@@ -15,7 +15,8 @@ if TYPE_CHECKING:
     from http.server import BaseHTTPRequestHandler
 
 
-def proxy_http(handler: "BaseHTTPRequestHandler", port: int, upstream_path: str | None = None) -> None:
+def proxy_http(handler: "BaseHTTPRequestHandler", port: int, upstream_path: str | None = None,
+               extra_headers: dict[str, str] | None = None) -> None:
     """Forward an HTTP request to an upstream port and relay the response."""
     content_length = int(handler.headers.get("Content-Length", 0) or 0)
     body = handler.rfile.read(content_length) if content_length else None
@@ -39,30 +40,77 @@ def proxy_http(handler: "BaseHTTPRequestHandler", port: int, upstream_path: str 
 
     try:
         response = urllib.request.urlopen(request, timeout=30)
-        _relay_response(handler, response)
+        _relay_response(handler, response, extra_headers=extra_headers)
     except urllib.error.HTTPError as exc:
-        _relay_response(handler, exc)
+        _relay_response(handler, exc, extra_headers=extra_headers)
     except (urllib.error.URLError, TimeoutError, ConnectionError):
         handler.send_error(502, "Unable to reach tool server")
 
 
-def _relay_response(handler: "BaseHTTPRequestHandler", response) -> None:
-    body = response.read() if handler.command != "HEAD" else b""
+def _relay_response(handler: "BaseHTTPRequestHandler", response,
+                    extra_headers: dict[str, str] | None = None) -> None:
     handler.send_response(response.status)
+
+    content_type = ""
+    content_length = None
+    headers_dict = getattr(response, "headers", None)
+    if headers_dict:
+        content_type = headers_dict.get("Content-Type", "")
+        content_length = headers_dict.get("Content-Length")
+
+    is_event_stream = "text/event-stream" in content_type.lower()
 
     for key, value in response.headers.items():
         lower = key.lower()
-        if lower in HOP_BY_HOP_HEADERS or lower == "content-length":
+        if lower in HOP_BY_HOP_HEADERS:
+            continue
+        if lower == "content-length" and not content_length:
             continue
         handler.send_header(key, value)
 
-    handler.send_header("Content-Length", str(len(body)))
+    if extra_headers:
+        for key, value in extra_headers.items():
+            handler.send_header(key, value)
+
+    # For streaming responses without explicit Content-Length, close connection on EOF
+    if not content_length:
+        handler.close_connection = True
+
     handler.end_headers()
-    if body:
+
+    if handler.command == "HEAD":
+        return
+
+    # Relax socket timeout for long-lived / event-stream responses
+    if is_event_stream:
         try:
-            handler.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            return
+            raw_sock = getattr(getattr(response, "fp", None), "raw", None)
+            sock_obj = getattr(raw_sock, "_sock", None)
+            if sock_obj:
+                sock_obj.settimeout(None)
+        except Exception:
+            pass
+
+    # Use read1 on the underlying buffered reader so chunks return immediately
+    # as soon as network packets arrive, rather than blocking to fill a 64KB buffer.
+    reader = getattr(response, "fp", None)
+    read_func = getattr(reader, "read1", response.read) if reader else response.read
+
+    chunk_size = 65536
+    try:
+        while True:
+            chunk = read_func(chunk_size)
+            if not chunk:
+                break
+            handler.wfile.write(chunk)
+            handler.wfile.flush()
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+        pass
+    finally:
+        try:
+            response.close()
+        except Exception:
+            pass
 
 
 def proxy_websocket(handler: "BaseHTTPRequestHandler", port: int) -> bool:

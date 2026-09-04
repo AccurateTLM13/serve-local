@@ -43,6 +43,8 @@ class ProcessManager:
         self._lock = threading.Lock()
         # project_key → {port, process, project_path, project_name, crash_count, log}
         self._active: dict[str, dict] = {}
+        self._crash_counts: dict[str, int] = collections.defaultdict(int)
+        self._logs: dict[str, collections.deque] = collections.defaultdict(lambda: collections.deque(maxlen=_LOG_LINES))
         self._watchdog_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
 
@@ -70,6 +72,7 @@ class ProcessManager:
         with self._lock:
             if pkey in self._active:
                 return self._active[pkey]
+            self._crash_counts[pkey] = 0
 
         return self._spawn(record)
 
@@ -98,15 +101,24 @@ class ProcessManager:
 
     def crash_count(self, project_key: str) -> int:
         with self._lock:
+            if project_key in self._crash_counts:
+                return self._crash_counts[project_key]
             info = self._active.get(project_key)
-            return info["crash_count"] if info else 0
+            return info.get("crash_count", 0) if info else 0
 
     def get_logs(self, project_key: str, last_n: int = 200) -> list[str]:
         with self._lock:
+            if project_key in self._logs and len(self._logs[project_key]) > 0:
+                return list(self._logs[project_key])[-last_n:]
             info = self._active.get(project_key)
-            if not info:
-                return []
-            return list(info["log"])[-last_n:]
+            if info and "log" in info:
+                return list(info["log"])[-last_n:]
+            return []
+
+    def _append_log(self, project_key: str, line: str) -> None:
+        with self._lock:
+            self._logs[project_key].append(line)
+        broker.publish("log_line", {"project_key": project_key, "line": line})
 
     def prune(self) -> None:
         """Remove entries whose subprocess has already exited."""
@@ -184,13 +196,14 @@ class ProcessManager:
         except (OSError, ValueError):
             return None
 
-        log: collections.deque[str] = collections.deque(maxlen=_LOG_LINES)
+        with self._lock:
+            log = self._logs[pkey]
         info = {
             "port": port,
             "process": proc,
             "project_path": str(project_path),
             "project_name": project_path.name,
-            "crash_count": 0,
+            "crash_count": self._crash_counts.get(pkey, 0),
             "log": log,
         }
 
@@ -201,7 +214,7 @@ class ProcessManager:
         if proc.stdout:
             threading.Thread(
                 target=_pipe_logs,
-                args=(proc.stdout, log, pkey),
+                args=(proc.stdout, self, pkey),
                 daemon=True,
                 name=f"logs-{pkey[:16]}",
             ).start()
@@ -299,22 +312,38 @@ class ProcessManager:
                 continue
 
             auto_restart = bool(record["manifest"].get("auto_restart", True))
-            if not auto_restart:
-                with self._lock:
-                    self._active.pop(pkey, None)
-                broker.publish("server_crashed", {"project_key": pkey, "auto_restart": False})
-                continue
+            max_restarts = int(record["manifest"].get("max_restarts", 5))
 
             with self._lock:
-                crash_count = info.get("crash_count", 0) + 1
+                self._crash_counts[pkey] = self._crash_counts.get(pkey, info.get("crash_count", 0)) + 1
+                crash_count = self._crash_counts[pkey]
+                self._active.pop(pkey, None)
+
+            if not auto_restart:
+                broker.publish("server_crashed", {"project_key": pkey, "crash_count": crash_count, "auto_restart": False})
+                continue
+
+            if crash_count > max_restarts:
+                self._append_log(
+                    pkey,
+                    f"[serve-local] Circuit breaker: tool crashed {crash_count} times. "
+                    f"Auto-restart halted (limit: {max_restarts}). Restart manually after fixing."
+                )
+                broker.publish(
+                    "server_crashed",
+                    {"project_key": pkey, "crash_count": crash_count, "auto_restart": False, "circuit_breaker": True}
+                )
+                continue
 
             broker.publish("server_crashed", {"project_key": pkey, "crash_count": crash_count, "auto_restart": True})
 
             new_info = self._spawn(record)
             if new_info:
                 with self._lock:
-                    if pkey in self._active:
-                        self._active[pkey]["crash_count"] = crash_count
+                    self._active[pkey] = new_info
+                    self._active[pkey]["crash_count"] = crash_count
+            else:
+                broker.publish("server_crashed", {"project_key": pkey, "crash_count": crash_count, "auto_restart": False})
 
     @staticmethod
     def _save_state(entries: list[dict]) -> None:
@@ -344,14 +373,30 @@ def _port_available(port: int) -> bool:
 
 def _terminate(proc: subprocess.Popen) -> None:
     if proc.poll() is None:
-        proc.terminate()
+        killed_tree = False
+        pid = getattr(proc, "pid", None)
+        if sys.platform == "win32" and isinstance(pid, int):
+            try:
+                res = subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+                killed_tree = (res.returncode == 0)
+            except Exception:
+                killed_tree = False
+
+        if not killed_tree:
+            proc.terminate()
+
         try:
             proc.wait(timeout=2)
         except subprocess.TimeoutExpired:
             proc.kill()
 
 
-def _pipe_logs(stream, log: collections.deque, pkey: str) -> None:
+def _pipe_logs(stream, pm_or_log, pkey: str) -> None:
     """Read lines from a subprocess stream into a ring buffer."""
     try:
         for line in stream:
@@ -359,7 +404,10 @@ def _pipe_logs(stream, log: collections.deque, pkey: str) -> None:
                 text = line.decode("utf-8", errors="replace").rstrip()
             except AttributeError:
                 text = str(line).rstrip()
-            log.append(text)
-            broker.publish("log_line", {"project_key": pkey, "line": text})
+            if hasattr(pm_or_log, "_append_log"):
+                pm_or_log._append_log(pkey, text)
+            else:
+                pm_or_log.append(text)
+                broker.publish("log_line", {"project_key": pkey, "line": text})
     except (OSError, ValueError):
         pass

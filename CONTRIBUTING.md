@@ -18,7 +18,7 @@ pip install pytest
 python -m pytest tests/ -v
 ```
 
-All 47 tests should pass before you start making changes.
+All 67 tests should pass before you start making changes.
 
 ## Development workflow
 

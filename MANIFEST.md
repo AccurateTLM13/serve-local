@@ -19,6 +19,8 @@ A `tool-manifest.json` is optional. A folder with an HTML file still works witho
 | `default_route` | Route opened for the permanent tool URL. |
 | `server_type` | `static` or `node`. |
 | `auto_start_on_access` | If `true`, visiting the permanent URL wakes a stopped tool. |
+| `auto_restart` | If `true`, restarts tool automatically after an unexpected crash. |
+| `max_restarts` | Maximum watchdog crash restarts before tripping circuit breaker (default: `5`). |
 | `launch_routes` | Named alternate routes shown in the launcher. |
 
 ## Node runtime fields

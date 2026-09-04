@@ -8,7 +8,13 @@ serve-local is a lightweight Python runtime that assigns a permanent URL to ever
 http://my-tool.localhost:9999   ← always works, regardless of what port it actually runs on
 ```
 
-No install. No daemon management. One Python file boots the whole thing.
+Or via direct path routing:
+
+```
+http://localhost:9999/tool/my-tool/
+```
+
+No heavy dependencies. No daemon management. One Python entrypoint boots the whole thing.
 
 [![Tests](https://github.com/AccurateTLM13/serve-local/actions/workflows/tests.yml/badge.svg)](https://github.com/AccurateTLM13/serve-local/actions/workflows/tests.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
@@ -24,46 +30,80 @@ No install. No daemon management. One Python file boots the whole thing.
 | `localhost:5173` one day, `:5174` the next | `http://my-app.localhost:9999` — always |
 | Remember which port each tool uses | Zero memory overhead |
 | Manually start each server | Wake-on-access: visiting the URL starts it |
-| Dead tool = broken URL | Auto-restart on crash |
+| Dead tool = broken URL | Auto-restart on crash with circuit breaker protection |
+| Orphaned Node processes holding ports | Clean process tree termination on exit |
+| Root-relative asset 404s in SPAs | Intelligent fallback routing via Referer and cookies |
 
 ### Features
 
 - **Stable subdomain routing** — `http://<tool-id>.localhost:9999` for every tool
-- **Static and Node tools** — serve HTML files or proxy to any `node server.js`  
+- **Path routing with SPA support** — `http://localhost:9999/tool/<tool-id>/` seamlessly routes root-relative assets (`/@vite/client`, `/src/App.tsx`, etc.) via Referer and session cookies
+- **Static and Node tools** — serve plain HTML files or proxy to any `node server.js` / `npm run dev`
 - **Wake on access** — visiting a tool URL starts it automatically
-- **Auto-restart** — crashed servers come back up on their own
-- **Live log capture** — per-tool stdout/stderr ring buffer, visible in the UI
-- **WebSocket proxy** — Vite HMR and WS-based tools just work
-- **Config hot-reload** — add a new root directory without restarting
-- **Split-panel view** — preview tools inline without opening a new tab
-- **Server-Sent Events** — the UI updates instantly, no polling
-- **Env var injection** — tools declare what secrets they need; the UI collects them
-- **HTTPS support** — self-signed cert for APIs that require a secure context
+- **Watchdog with circuit breaker** — automatically restarts crashed tools, with configurable `max_restarts` to prevent CPU-eating crash loops
+- **Persistent log buffers** — per-tool stdout/stderr ring buffer survives crashes and process termination, visible directly in the UI
+- **Process tree termination** — cleanly terminates parent and all child processes (`taskkill /F /T` on Windows) so ports are never held by zombie processes
+- **Unbuffered streaming proxy** — full support for Server-Sent Events (SSE), LLM token streams, and chunked downloads with zero proxy delay or premature timeouts
+- **WebSocket proxy** — Vite HMR and WS-based tools work out of the box
+- **Config hot-reload** — add or edit scanned directories without restarting the server
+- **Responsive launcher UI** — fluid, mobile-friendly control panel with split-screen preview and live SSE updates
+- **Env var injection** — tools declare what secrets they need; the UI securely collects and provides them
+- **HTTPS support** — self-signed certificate generation for APIs that require a secure context
 - **CLI** — `serve-local add`, `remove`, `install`
-- **Zero required dependencies** — stdlib only for the core; optional extras unlock TLS and encryption
+- **Zero required dependencies** — standard library only for the core runtime; optional extras unlock TLS and encryption
 
 ---
 
 ## Quick start
 
-**Requirements:** Python 3.11+. No pip install needed for basic use.
+**Requirements:** Python 3.11+. No `pip install` required for core features.
+
+### 1. Clone the repository
 
 ```bash
-# 1. Clone anywhere
 git clone https://github.com/AccurateTLM13/serve-local.git
 cd serve-local
-
-# 2. Copy and edit the example config (optional — works without one)
-cp serve-local.config.example.json serve-local.config.json
-# edit serve-local.config.json to point at your project folders
-
-# 3. Start
-python server_launcher.py        # any platform
-# — or on Windows —
-start-serve-local.bat            # starts silently in the background
 ```
 
-The launcher opens `http://localhost:9999` in your default browser.
+### 2. Configure project directories (optional)
+
+`serve-local` works out of the box, but you can configure root folders to automatically scan:
+
+```bash
+cp serve-local.config.example.json serve-local.config.json
+```
+
+Edit `serve-local.config.json` to point to where your projects live (e.g., `~/projects` or `C:\Users\<user>\projects`).
+
+### 3. Launching the server
+
+#### Option A: Foreground terminal (Windows, macOS, Linux)
+Run with standard Python:
+```bash
+python server_launcher.py
+```
+Or using [`uv`](https://github.com/astral-sh/uv):
+```bash
+uv run python server_launcher.py
+```
+The launcher starts the control server on port 9999 and automatically opens `http://localhost:9999` in your default browser. Press `Ctrl+C` in the terminal to cleanly shut down the server and all managed tools.
+
+#### Option B: Windows background launcher (`.bat`)
+Double-click `start-serve-local.bat` in File Explorer. This uses `pythonw` to run headless in the background without keeping a command prompt window open.
+
+**Creating a Windows Desktop Shortcut:**
+1. Right-click `start-serve-local.bat` in the project directory.
+2. Select **Show more options** > **Send to** > **Desktop (create shortcut)**.
+3. (Optional) Right-click the shortcut on your desktop, select **Properties**, click **Change Icon...**, and choose an icon.
+4. Double-clicking the shortcut will start `serve-local` and launch your browser.
+
+> [!TIP]
+> **Stopping the background launcher on Windows:**
+> Because `pythonw` runs headless without a terminal window, you can stop it anytime via PowerShell:
+> ```powershell
+> Stop-Process -Name pythonw -ErrorAction SilentlyContinue
+> ```
+> Or open **Task Manager**, find `pythonw.exe`, and select **End Task**.
 
 ---
 
@@ -71,26 +111,45 @@ The launcher opens `http://localhost:9999` in your default browser.
 
 serve-local runs a single Python HTTP server on port 9999.
 
-- **Subdomain routing**: `my-tool.localhost:9999` is recognized as tool `my-tool`
-- **Path routing**: `localhost:9999/tool/my-tool/` also works as a stable URL
-- **Internal ports**: each running tool gets a random internal port (`8001`, `8002`, …). That port is hidden from you — you always use the stable URL.
-- **Proxy**: requests to the stable URL are transparently proxied to the internal port, including WebSocket upgrades.
-
 ```
-Browser → http://my-tool.localhost:9999/
+Browser → http://my-tool.localhost:9999/ (or http://localhost:9999/tool/my-tool/)
               ↓
          serve-local control server (port 9999)
-              ↓  (subdomain detected, tool auto-started on first access)
-         internal static server (port 8001, ephemeral)
+              ↓  (tool detected, auto-started on internal port if stopped)
+         internal static or node server (e.g. port 8001, ephemeral)
               ↓
-         your index.html
+         your tool / SPA
 ```
+
+### 1. Subdomain vs Path Routing
+- **Subdomain routing**: `http://<tool-id>.localhost:9999`
+  All modern browsers resolve `*.localhost` to `127.0.0.1` locally without DNS or `/etc/hosts` changes. This isolates cookies and origin storage per tool.
+- **Path routing**: `http://localhost:9999/tool/<tool-id>/`
+  Useful when subdomain wildcards are restricted. Visiting `/tool/<tool-id>` automatically issues a `301 Moved Permanently` redirect to `/tool/<tool-id>/` with a trailing slash to ensure relative URLs resolve correctly.
+
+### 2. SPA & Root-Relative Asset Routing
+Single Page Applications (Vite, Next.js, React) frequently issue root-relative requests (such as `/@vite/client`, `/src/main.tsx`, or `/assets/index.js`). When accessed via path routing, `serve-local` automatically detects these un-prefixed requests using:
+1. The incoming `Referer` header matching `/tool/<tool-id>/...`
+2. The `_serve_local_tool` session cookie set on visit
+
+These requests are transparently routed to the active tool's upstream server, completely avoiding 404 errors on the control plane.
+
+### 3. Streaming & Server-Sent Events (SSE)
+`serve-local` streams HTTP chunks directly using unbuffered socket relaying (`read1`). Responses like Server-Sent Events (`text/event-stream`), LLM chat tokens, and large file downloads stream instantaneously without buffering in memory or dropping due to idle socket timeouts.
+
+### 4. Process Tree Lifecycle & Zombie Prevention
+When tools are stopped or restarted, `serve-local` ensures complete cleanup:
+- **Windows**: Executes `taskkill /F /T /PID <pid>` to terminate the entire process tree synchronously. This ensures child processes (such as `node.exe` or Vite dev servers spawned by `npm.cmd`) do not become orphaned background zombies holding onto ports.
+- **Unix**: Delivers graceful termination signals with immediate process pruning.
+
+### 5. Watchdog & Circuit Breaker
+If an auto-restarting tool crashes on boot (e.g. missing dependencies or code error), the watchdog monitors restart frequency. If crashes exceed `max_restarts` (default: 5), the circuit breaker trips, halting restart attempts to prevent 100% CPU usage. Crash logs and status remain accessible in the UI.
 
 ---
 
 ## Configuration
 
-Copy `serve-local.config.example.json` to `serve-local.config.json` (this file is gitignored).
+Copy `serve-local.config.example.json` to `serve-local.config.json` (gitignored):
 
 ```json
 {
@@ -114,47 +173,48 @@ Copy `serve-local.config.example.json` to `serve-local.config.json` (this file i
 ```
 
 | Field | Type | Description |
-|-------|------|-------------|
+|---|---|---|
 | `roots` | array | Directories to scan for project folders |
-| `roots[].path` | string | Path to scan (supports `~` and env vars) |
-| `roots[].label` | string | Label shown in the UI |
-| `roots[].max_depth` | int | How deep to scan for project folders (default: `1`) |
-| `projects` | array | Explicitly registered projects (not scanned — always included) |
+| `roots[].path` | string | Path to scan (supports `~` and environment variables) |
+| `roots[].label` | string | Label shown in the launcher UI |
+| `roots[].max_depth` | int | Scan depth for project folders (default: `1`) |
+| `projects` | array | Explicitly registered project folders (always included) |
 | `exclude` | array | Directory names to skip during scanning |
-| `tls` | bool | Enable HTTPS on port 9443 (requires `pip install cryptography`) |
-| `install_dir` | string | Where `serve-local install <url>` extracts tools (default: `~/.serve-local/tools`) |
+| `tls` | bool | Enable HTTPS on port 9443 (requires `cryptography`) |
+| `install_dir` | string | Where `serve-local install <url>` extracts tools |
 
 **A project is any folder that contains at least one `.html` file, or a `tool-manifest.json`.**
 
-The config file is watched for changes — add a new root and the registry updates within ~2 seconds, no restart needed.
+The configuration file is hot-reloaded: save changes to `serve-local.config.json` and the launcher updates within ~2 seconds without a restart.
 
 ---
 
 ## Tool manifests
 
-Drop a `tool-manifest.json` in any project folder for richer metadata, stable identity, and advanced features. The file is optional — a folder with an HTML file works without one.
+Drop an optional `tool-manifest.json` in any project folder for custom metadata, launch options, and backend configuration:
 
 ```json
 {
   "manifest_version": 1,
-  "id":           "my-tool",
+  "id": "my-tool",
   "display_name": "My Tool",
-  "description":  "One-line description.",
-  "version":      "1.0.0",
-  "category":     "Utilities",
-  "tags":         ["utility"],
-  "pinned":       false,
+  "description": "One-line description.",
+  "version": "1.0.0",
+  "category": "Utilities",
+  "tags": ["utility"],
+  "pinned": false,
 
-  "entry_file":   "index.html",
+  "entry_file": "index.html",
   "default_route": "/index.html",
-  "server_type":  "static",
+  "server_type": "static",
 
   "auto_start_on_access": true,
   "auto_restart": true,
+  "max_restarts": 5,
   "preferred_port": 3001,
 
   "launch_routes": [
-    { "label": "Main",     "path": "/index.html" },
+    { "label": "Main", "path": "/index.html" },
     { "label": "Settings", "path": "/settings.html" }
   ]
 }
@@ -165,56 +225,54 @@ Drop a `tool-manifest.json` in any project folder for richer metadata, stable id
 ```json
 {
   "server_type": "node",
-  "command":     "node",
-  "args":        ["server.js", "--port", "{{PORT}}"],
+  "command": "node",
+  "args": ["server.js", "--port", "{{PORT}}"],
   "environment": {
-    "PORT":         "{{PORT}}",
+    "PORT": "{{PORT}}",
     "PROJECT_PATH": "{{PROJECT_PATH}}"
   }
 }
 ```
 
-`{{PORT}}` is replaced with the ephemeral port assigned by serve-local. `{{PROJECT_PATH}}` resolves to the tool folder.
+`{{PORT}}` is dynamically replaced with the internal port assigned by serve-local. `{{PROJECT_PATH}}` resolves to the folder path.
 
-### Environment variable prompts
+### Environment variables prompt
 
-Tools can declare required secrets. The UI collects them before the first start and stores them encrypted in `~/.serve-local/env-store.json`.
+Tools can declare secrets they need. The launcher UI prompts for them before starting the tool and securely stores them in `~/.serve-local/env-store.json`:
 
 ```json
 {
   "env_prompt": [
     { "key": "OPENAI_API_KEY", "label": "OpenAI API Key", "secret": true },
-    { "key": "BASE_URL",       "label": "API Base URL",   "secret": false }
+    { "key": "BASE_URL", "label": "API Base URL", "secret": false }
   ]
 }
 ```
 
-Encryption requires `pip install cryptography`. Without it, values are stored plaintext.
-
-### All manifest fields
+### Manifest fields reference
 
 | Field | Type | Default | Description |
-|-------|------|---------|-------------|
+|---|---|---|---|
 | `manifest_version` | int | — | Format version. Use `1`. |
-| `id` | string | folder name | Stable tool identity used in the subdomain URL |
-| `display_name` | string | folder name | Human-readable name |
-| `description` | string | `""` | One-line description |
-| `version` | string | `""` | Shown in the registry |
-| `category` | string | `"Uncategorized"` | Used for filtering |
-| `tags` | array | `[]` | Searchable labels |
-| `icon` | string | `""` | Short initials, reserved for future use |
-| `pinned` | bool | `false` | Sorts ahead of unpinned tools |
+| `id` | string | folder name | Stable tool identity used in URLs (`<id>.localhost:9999`) |
+| `display_name` | string | folder name | Human-readable name shown in the UI |
+| `description` | string | `""` | Description displayed in the registry |
+| `version` | string | `""` | Version string |
+| `category` | string | `"Uncategorized"` | Category filter in the UI |
+| `tags` | array | `[]` | Searchable tag list |
+| `pinned` | bool | `false` | Pin tool to the top of the list |
 | `entry_file` | string | auto-detected | Main HTML file for static tools |
-| `default_route` | string | auto | Route opened on wake/access |
+| `default_route` | string | auto | Route opened on launch |
 | `server_type` | string | `"static"` | `"static"` or `"node"` |
-| `command` | string | `"node"` | Node: executable to run |
-| `args` | array | `[]` | Node: command arguments (supports `{{PORT}}`, `{{PROJECT_PATH}}`) |
-| `environment` | object | `{}` | Node: extra env vars (same token substitution) |
-| `auto_start_on_access` | bool | `true` | Wake tool when its URL is visited |
-| `auto_restart` | bool | `true` | Restart automatically after a crash |
-| `preferred_port` | int | dynamic | Request a specific internal port (falls back if taken) |
-| `launch_routes` | array | `[]` | Named alternate routes shown in the UI |
-| `env_prompt` | array | `[]` | Secrets to collect before first start |
+| `command` | string | `"node"` | Executable to run for Node/custom servers |
+| `args` | array | `[]` | Command line arguments (supports `{{PORT}}`, `{{PROJECT_PATH}}`) |
+| `environment` | object | `{}` | Extra environment variables |
+| `auto_start_on_access` | bool | `true` | Start tool automatically when its URL is visited |
+| `auto_restart` | bool | `true` | Restart automatically if process exits unexpectedly |
+| `max_restarts` | int | `5` | Maximum watchdog restarts before tripping circuit breaker |
+| `preferred_port` | int | dynamic | Request a specific internal port (falls back if occupied) |
+| `launch_routes` | array | `[]` | Alternate routes shown in the UI menu |
+| `env_prompt` | array | `[]` | Secret credentials to prompt before launch |
 | `embedded` | bool | `false` | Hint: tool is designed for the split-panel iframe view |
 
 ---
@@ -239,38 +297,30 @@ python server_launcher.py install https://example.com/my-tool.zip
 
 ## HTTPS (optional)
 
-Enable HTTPS for tools that need `SharedArrayBuffer`, secure WebSockets, or other APIs that require a secure context:
+Enable HTTPS for tools that require secure contexts (`crypto.subtle`, `SharedArrayBuffer`, secure WebSockets):
 
 ```bash
 pip install cryptography
 ```
 
-Then set `"tls": true` in your config. On next start, serve-local generates a self-signed certificate at `~/.serve-local/localhost.pem` and starts an HTTPS server on port 9443.
-
-You'll need to add the cert to your system/browser trust store once. Instructions are printed on first run.
-
----
-
-## Optional dependencies
-
-| Package | Needed for | Install |
-|---------|-----------|---------|
-| `cryptography` | HTTPS (TLS) + encrypted env var storage | `pip install cryptography` |
-| `watchdog` | Filesystem watching (reserved for future use) | `pip install watchdog` |
-| `pytest` | Running the test suite | `pip install pytest` |
-
-All core functionality works with Python stdlib only.
+Set `"tls": true` in `serve-local.config.json`. On start, serve-local generates a self-signed certificate at `~/.serve-local/localhost.pem` and binds HTTPS to port 9443.
 
 ---
 
 ## Running tests
 
+The test suite covers full request proxying, streaming chunk delivery, process tree management, watchdog circuit breaking, config hot-reloads, and responsive layout styles:
+
 ```bash
+# Using standard pytest
 pip install pytest
-python -m pytest tests/ -v
+pytest tests/ -v
+
+# Or using uv
+uv run --with pytest pytest
 ```
 
-The test suite covers config loading/hot-reload, project discovery, slug deconfliction, and process lifecycle — no mocking of the filesystem required.
+All 67 tests run in under 3 seconds without requiring external services.
 
 ---
 
@@ -278,26 +328,29 @@ The test suite covers config loading/hot-reload, project discovery, slug deconfl
 
 ```
 serve-local/
-├── server_launcher.py          # Entrypoint (thin — just wires modules together)
+├── server_launcher.py          # Entrypoint (thin — wires components and runs HTTP/S)
 ├── serve_local/
 │   ├── config.py               # Config loading + mtime hot-reload watcher
 │   ├── registry.py             # Project discovery, caching, slug/key helpers
-│   ├── process_manager.py      # Start/stop/restart, log capture, auto-restart, state
-│   ├── proxy.py                # HTTP proxy + WebSocket tunnel
-│   ├── api_handler.py          # HTTP request handler (routing only)
+│   ├── process_manager.py      # Process lifecycle, taskkill tree cleanup, watchdog breaker
+│   ├── proxy.py                # Streaming HTTP proxy + WebSocket tunnel
+│   ├── api_handler.py          # HTTP handler, path routing, SPA fallback routing
 │   ├── sse.py                  # Server-Sent Events broker
 │   ├── tls.py                  # Self-signed cert generation + HTTPS server
 │   ├── env_store.py            # Encrypted env var storage
 │   ├── cli.py                  # CLI: add / remove / install
-│   └── constants.py            # Shared constants
+│   └── constants.py            # Shared ports, paths, and constants
 ├── tests/
-│   ├── test_config.py
-│   ├── test_registry.py
-│   └── test_process_manager.py
-├── index.html                  # Launcher UI (single file, no build step)
+│   ├── test_config.py          # Config loading and hot reload tests
+│   ├── test_registry.py        # Project discovery and slug tests
+│   ├── test_process_manager.py # Process tree kill, circuit breaker, log persistence
+│   ├── test_proxy.py           # Streaming chunk forwarding, SSE, headers
+│   ├── test_tool_path_routing.py # Path routing, trailing slash redirect, SPA fallback
+│   └── test_ui_layout.py       # Frontend CSS layout and responsiveness tests
+├── index.html                  # Single-file control panel UI (vanilla HTML/CSS/JS)
 ├── serve-local.config.example.json
 ├── tool-manifest.example.json
-├── start-serve-local.bat       # Windows: start silently in the background
+├── start-serve-local.bat       # Windows background launcher
 ├── MANIFEST.md                 # tool-manifest.json field reference
 ├── requirements.txt
 └── LICENSE
