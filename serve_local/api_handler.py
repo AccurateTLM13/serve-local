@@ -25,6 +25,13 @@ from .registry import find_html_files, find_entry_file, slugify
 from .sse import broker
 
 
+def tool_upstream_path(path: str) -> str:
+    """Strip `/tool/<slug>` while preserving the upstream root path."""
+    parts = path.split("/", 3)
+    remainder = parts[3] if len(parts) > 3 else ""
+    return "/" + remainder if remainder else "/"
+
+
 def make_handler(registry, process_manager):
     """
     Return a LauncherAPIHandler class bound to the given registry and
@@ -220,8 +227,7 @@ def make_handler(registry, process_manager):
                 self.send_error(404, "Unknown or conflicting tool id")
                 return
 
-            remainder = parts[3] if len(parts) > 3 else ""
-            upstream_path = ("/" + remainder) if remainder else None
+            upstream_path = tool_upstream_path(path)
             self._serve_tool(record, self.path, upstream_path=upstream_path, via_subdomain=False, query=query)
 
         def _serve_tool(self, record: dict, raw_path: str, *, via_subdomain: bool,
