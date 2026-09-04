@@ -10,7 +10,7 @@ http://my-tool.localhost:9999   ← always works, regardless of what port it act
 
 No install. No daemon management. One Python file boots the whole thing.
 
-[![Tests](https://github.com/YOUR_USERNAME/serve-local/actions/workflows/tests.yml/badge.svg)](https://github.com/YOUR_USERNAME/serve-local/actions/workflows/tests.yml)
+[![Tests](https://github.com/AccurateTLM13/serve-local/actions/workflows/tests.yml/badge.svg)](https://github.com/AccurateTLM13/serve-local/actions/workflows/tests.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 ![Platform Windows · macOS · Linux](https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey)
@@ -50,7 +50,7 @@ No install. No daemon management. One Python file boots the whole thing.
 
 ```bash
 # 1. Clone anywhere
-git clone https://github.com/YOUR_USERNAME/serve-local.git
+git clone https://github.com/AccurateTLM13/serve-local.git
 cd serve-local
 
 # 2. Copy and edit the example config (optional — works without one)
